@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlightGear — Knowledge Assistant</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0b0d10;
+      --s1:       #13161c;
+      --s2:       #1a1e27;
+      --s3:       #222736;
+      --border:   #2b3040;
+      --text:     #dde2ef;
+      --muted:    #6b7592;
+      --dim:      #3d4560;
+
+      --hist:     #e07b3a;
+      --hist-bg:  #1e1509;
+      --hist-bd:  #3d2a10;
+
+      --prob:     #d94f5c;
+      --prob-bg:  #1a0c0e;
+      --prob-bd:  #3d1820;
+
+      --doc:      #4a9eff;
+      --doc-bg:   #091525;
+      --doc-bd:   #142840;
+
+      --font:     'Syne', sans-serif;
+      --mono:     'DM Mono', monospace;
+      --r:        12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%; max-width: 800px;
+      padding: 1.75rem 1.5rem .75rem;
+      display: flex; align-items: center; gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--s2); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .logo svg { width: 22px; height: 22px; }
+    .hinfo h1 { font-size: 1.05rem; font-weight: 700; color: var(--text); letter-spacing: -.01em; }
+    .hinfo p  { font-size: .72rem; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+    .hbadge {
+      margin-left: auto;
+      font-family: var(--mono); font-size: .68rem;
+      color: var(--doc); background: var(--doc-bg);
+      border: 1px solid var(--doc-bd); border-radius: 20px;
+      padding: 4px 10px; white-space: nowrap;
+    }
+    .hbadge::before { content: '● '; font-size: .55rem; }
+
+    .cat-bar {
+      width: 100%; max-width: 800px;
+      padding: .75rem 1.5rem;
+      display: flex; gap: 8px; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .cat-label { font-size: .7rem; color: var(--muted); font-family: var(--mono); white-space: nowrap; }
+    .cat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cat-tab {
+      font-family: var(--mono); font-size: .72rem; font-weight: 500;
+      padding: 5px 12px; border-radius: 20px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--s1);
+      color: var(--muted); transition: all .15s;
+      user-select: none;
+    }
+    .cat-tab:hover { border-color: var(--dim); color: var(--text); }
+    .cat-tab.active-hist { background: var(--hist-bg); border-color: var(--hist-bd); color: var(--hist); }
+    .cat-tab.active-prob { background: var(--prob-bg); border-color: var(--prob-bd); color: var(--prob); }
+    .cat-tab.active-doc  { background: var(--doc-bg);  border-color: var(--doc-bd);  color: var(--doc); }
+
+    .cfg-row {
+      width: 100%; max-width: 800px;
+      padding: .5rem 1.5rem;
+      display: flex; align-items: center; gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .cfg-row label { font-size: .7rem; color: var(--muted); font-family: var(--mono); white-space: nowrap; }
+    .cfg-row input {
+      flex: 1; background: var(--s1); border: 1px solid var(--border);
+      border-radius: 8px; padding: .35rem .7rem;
+      color: var(--text); font-family: var(--mono); font-size: .72rem; outline: none;
+    }
+    .cfg-row input:focus { border-color: var(--doc); }
+    .cfg-row input::placeholder { color: var(--dim); }
+
+    #chat {
+      width: 100%; max-width: 800px;
+      flex: 1; padding: 1rem 1.5rem;
+      display: flex; flex-direction: column; gap: 1.1rem;
+      overflow-y: auto;
+      min-height: 200px;
+      max-height: calc(100vh - 310px);
+    }
+
+    .msg { display: flex; gap: 10px; animation: fu .22s ease both; }
+    .msg.user { flex-direction: row-reverse; }
+    @keyframes fu { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+
+    .av {
+      width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: .62rem; font-weight: 600; font-family: var(--mono);
+    }
+    .av.user { background: var(--s3); border: 1px solid var(--dim); color: var(--muted); }
+    .av.bot  { background: var(--s2); border: 1px solid var(--border); color: var(--doc); }
+
+    .bubble {
+      max-width: 78%; padding: .7rem 1rem;
+      border-radius: var(--r); font-size: .88rem; line-height: 1.65;
+      white-space: pre-wrap; border: 1px solid var(--border);
+    }
+    .msg.user .bubble { background: var(--s2); border-top-right-radius: 3px; }
+    .msg.bot  .bubble { background: var(--s1); border-top-left-radius: 3px; }
+
+    .cat-pill {
+      display: inline-block; font-family: var(--mono); font-size: .62rem;
+      padding: 2px 7px; border-radius: 10px; margin-bottom: 5px;
+    }
+    .cat-pill.hist { background: var(--hist-bg); color: var(--hist); border: 1px solid var(--hist-bd); }
+    .cat-pill.prob { background: var(--prob-bg); color: var(--prob); border: 1px solid var(--prob-bd); }
+    .cat-pill.doc  { background: var(--doc-bg);  color: var(--doc);  border: 1px solid var(--doc-bd); }
+
+    .typing span {
+      display: inline-block; width: 5px; height: 5px;
+      border-radius: 50%; background: var(--muted); margin: 0 2px;
+      animation: b .85s infinite;
+    }
+    .typing span:nth-child(2){animation-delay:.15s}
+    .typing span:nth-child(3){animation-delay:.3s}
+    @keyframes b{0%,100%{transform:translateY(0)}45%{transform:translateY(-4px)}}
+
+    .welcome { text-align: center; padding: 1.5rem 1rem 1rem; color: var(--muted); }
+    .welcome h2 { font-size: 1.2rem; font-weight: 700; color: var(--text); margin-bottom: .4rem; }
+    .welcome p { font-size: .82rem; line-height: 1.6; }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 1rem; }
+    .chip {
+      font-size: .75rem; font-family: var(--mono);
+      padding: .35rem .8rem; border-radius: 20px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--s1); color: var(--muted);
+      transition: all .15s;
+    }
+    .chip:hover { color: var(--text); border-color: var(--dim); }
+    .chip.ch { border-color: var(--hist-bd); color: var(--hist); background: var(--hist-bg); }
+    .chip.cp { border-color: var(--prob-bd); color: var(--prob); background: var(--prob-bg); }
+    .chip.cd { border-color: var(--doc-bd);  color: var(--doc);  background: var(--doc-bg); }
+
+    .inp-area { width: 100%; max-width: 800px; padding: .65rem 1.5rem 1.25rem; }
+    .inp-row {
+      display: flex; gap: 8px; align-items: flex-end;
+      background: var(--s1); border: 1px solid var(--border);
+      border-radius: 16px; padding: .5rem .5rem .5rem .9rem;
+      transition: border-color .18s;
+    }
+    .inp-row:focus-within { border-color: var(--doc); }
+    #minput {
+      flex: 1; background: none; border: none; outline: none;
+      color: var(--text); font-family: var(--font); font-size: .88rem;
+      resize: none; max-height: 110px; min-height: 34px; line-height: 1.5;
+    }
+    #minput::placeholder { color: var(--dim); }
+    #sbtn {
+      width: 34px; height: 34px; border-radius: 50%; border: none;
+      background: var(--doc); color: #fff; cursor: pointer; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .15s, transform .1s;
+    }
+    #sbtn:hover { background: #6bb0ff; }
+    #sbtn:active { transform: scale(.93); }
+    #sbtn:disabled { background: var(--dim); cursor: not-allowed; }
+    #sbtn svg { width: 15px; height: 15px; }
+    .hint { text-align: center; font-size: .68rem; color: var(--dim); font-family: var(--mono); margin-top: .4rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M11 3L19 8V14L11 19L3 14V8L11 3Z" stroke="#4a9eff" stroke-width="1.5" fill="none"/>
+        <circle cx="11" cy="11" r="3" fill="#4a9eff" opacity=".7"/>
+        <path d="M11 3v8M11 11l8-3" stroke="#4a9eff" stroke-width="1" opacity=".4"/>
+      </svg>
+    </div>
+    <div class="hinfo">
+      <h1>FlightGear Knowledge Assistant</h1>
+      <p>N8N · Supabase Vector · OpenAI — POST /webhook/knowledge-query</p>
+    </div>
+    <div class="hbadge">online</div>
+  </header>
+
+  <div class="cat-bar">
+    <span class="cat-label">query_category:</span>
+    <div class="cat-tabs">
+      <div class="cat-tab" id="tab-hist" onclick="setCategory('historical_data search','hist')">
+        historical_data search
+      </div>
+      <div class="cat-tab active-prob" id="tab-prob" onclick="setCategory('problem_analysis','prob')">
+        problem_analysis
+      </div>
+      <div class="cat-tab" id="tab-doc" onclick="setCategory('documentation_query','doc')">
+        documentation_query
+      </div>
+    </div>
+  </div>
+
+  <div class="cfg-row">
+    <label>Webhook URL:</label>
+    <input type="text" id="wurl"
+      placeholder="https://tu-instancia.n8n.io/webhook/knowledge-query" />
+  </div>
+
+  <div id="chat">
+    <div class="welcome" id="wlc">
+      <h2>Sistema de conocimiento técnico</h2>
+      <p>Selecciona el tipo de consulta arriba y escribe tu pregunta.<br/>
+         Fuentes: historial de incidencias (knowledge_base) + documentación PDF (documents) en Supabase.</p>
+      <div class="chips">
+        <div class="chip ch" onclick="useChip(this,'historical_data search','hist')">Fallos conocidos en el altímetro durante el despegue</div>
+        <div class="chip ch" onclick="useChip(this,'historical_data search','hist')">Incidencias previas con el FDM Boeing 737</div>
+        <div class="chip cp" onclick="useChip(this,'problem_analysis','prob')">El cockpit no responde en configuración IFR a FL200</div>
+        <div class="chip cp" onclick="useChip(this,'problem_analysis','prob')">Regresión en el autopiloto tras la última actualización</div>
+        <div class="chip cd" onclick="useChip(this,'documentation_query','doc')">Límites de configuración del sistema de navegación</div>
+        <div class="chip cd" onclick="useChip(this,'documentation_query','doc')">Comportamiento esperado del motor JSBSim</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="inp-area">
+    <div class="inp-row">
+      <textarea id="minput" rows="1" placeholder="Escribe tu consulta técnica..."></textarea>
+      <button id="sbtn" onclick="send()" title="Enviar">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M2 8l12-6-4.5 6L14 14 2 8z" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <p class="hint">Enter para enviar · Shift+Enter para nueva línea · body → { query, query_category }</p>
+  </div>
+
+  <script>
+    let currentCategory = 'problem_analysis';
+    let currentStyle    = 'prob';
+
+    const chat  = document.getElementById('chat');
+    const input = document.getElementById('minput');
+    const btn   = document.getElementById('sbtn');
+
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 110) + 'px';
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+
+    function setCategory(cat, style) {
+      currentCategory = cat;
+      currentStyle    = style;
+      ['hist','prob','doc'].forEach(s => {
+        document.getElementById('tab-'+s).className = 'cat-tab';
+      });
+      document.getElementById('tab-'+style).className = 'cat-tab active-'+style;
+    }
+
+    function useChip(el, cat, style) {
+      setCategory(cat, style);
+      input.value = el.textContent.trim();
+      send();
+    }
+
+    function removeWelcome() {
+      const w = document.getElementById('wlc');
+      if (w) w.remove();
+    }
+
+    const LABELS = {
+      hist: 'historical_data search',
+      prob: 'problem_analysis',
+      doc:  'documentation_query'
+    };
+
+    function appendMsg(role, text, style) {
+      removeWelcome();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg ' + role;
+
+      const av = document.createElement('div');
+      av.className = 'av ' + role;
+      av.textContent = role === 'user' ? 'TÚ' : 'AI';
+
+      const bub = document.createElement('div');
+      bub.className = 'bubble';
+
+      if (role === 'user' && style) {
+        const pill = document.createElement('div');
+        pill.className = 'cat-pill ' + style;
+        pill.textContent = LABELS[style];
+        bub.appendChild(pill);
+        bub.appendChild(document.createElement('br'));
+      }
+
+      bub.appendChild(document.createTextNode(text));
+      wrap.appendChild(av);
+      wrap.appendChild(bub);
+      chat.appendChild(wrap);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function showTyping() {
+      removeWelcome();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg bot'; wrap.id = 'typ';
+      const av = document.createElement('div');
+      av.className = 'av bot'; av.textContent = 'AI';
+      const bub = document.createElement('div');
+      bub.className = 'bubble typing';
+      bub.innerHTML = '<span></span><span></span><span></span>';
+      wrap.appendChild(av); wrap.appendChild(bub);
+      chat.appendChild(wrap);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function removeTyping() {
+      const t = document.getElementById('typ');
+      if (t) t.remove();
+    }
+
+    async function send() {
+      const text = input.value.trim();
+      if (!text) return;
+
+      const url = document.getElementById('wurl').value.trim();
+      if (!url) {
+        alert('Introduce la URL del webhook de N8N arriba.');
+        return;
+      }
+
+      const style = currentStyle;
+      appendMsg('user', text, style);
+      input.value = '';
+      input.style.height = 'auto';
+      btn.disabled = true;
+      showTyping();
+
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: text,
+            query_category: currentCategory
+          })
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const reply =
+          data?.output ||
+          data?.text   ||
+          data?.response ||
+          (Array.isArray(data) && (data[0]?.output || data[0]?.text)) ||
+          JSON.stringify(data, null, 2);
+
+        removeTyping();
+        appendMsg('bot', reply);
+
+      } catch (err) {
+        removeTyping();
+        appendMsg('bot', `Error: ${err.message}\n\nVerifica:\n• URL del webhook correcta\n• Flujo N8N activo\n• Path: /webhook/knowledge-query`);
+      } finally {
+        btn.disabled = false;
+        input.focus();
+      }
+    }
+  </script>
+</body>
+</html>
